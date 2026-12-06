@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lotteria Italia 2026</title>
+<style>
+  :root {
+    --bg:#f4f1ea; --paper:#fffdf8; --ink:#1c1f1d; --mute:#7a7d78; --line:#e6e1d6;
+    --green:#2f7d4a; --green-soft:#e3f1e7; --amber:#b86e00; --amber-soft:#fbf0dc;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+    font:15px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+    -webkit-font-smoothing:antialiased; }
+  main { max-width:760px; margin:0 auto; padding:32px 16px 64px; }
+  .num { font-variant-numeric:tabular-nums; }
+
+  header .eyebrow { font-size:12px; font-weight:600; letter-spacing:.08em; text-transform:uppercase; color:var(--mute); }
+  header h1 { font-size:30px; line-height:1.15; margin:6px 0 0; letter-spacing:-.01em; }
+  header h1.win { color:var(--green); }
+
+  .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin:22px 0 28px; }
+  .stat { background:var(--paper); border:1px solid var(--line); border-radius:14px; padding:14px; }
+  .stat b { display:block; font-size:24px; line-height:1.1; }
+  .stat span { font-size:12px; color:var(--mute); }
+
+  .bar { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:0 0 12px; }
+  .bar h2 { font-size:17px; margin:0; }
+  input[type=search] { width:200px; max-width:50%; padding:8px 12px; border:1px solid var(--line); border-radius:99px;
+    background:var(--paper); font:inherit; font-size:14px; }
+
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(165px,1fr)); gap:10px; }
+  .ticket { position:relative; background:var(--paper); border:1px solid var(--line); border-radius:14px; padding:14px 14px 12px; }
+  .ticket .id { display:flex; align-items:baseline; gap:8px; }
+  .ticket .serie { font-size:13px; font-weight:700; width:26px; height:26px; border-radius:8px; display:grid; place-items:center;
+    background:var(--ink); color:var(--paper); flex:none; }
+  .ticket .n { font-size:21px; font-weight:600; letter-spacing:.04em; }
+  .ticket .code { font-size:12px; color:var(--mute); margin:6px 0 10px; min-height:16px; }
+  .ticket .code .warn { color:var(--amber); }
+  .ticket .status { display:flex; gap:6px; flex-wrap:wrap; border-top:1px dashed var(--line); padding-top:10px; }
+  .tag { font-size:11px; font-weight:600; padding:3px 8px; border-radius:99px; background:#efece4; color:var(--mute); }
+  .tag.ok { background:var(--green); color:#fff; }
+  .tag.wait { background:var(--amber-soft); color:var(--amber); }
+  .ticket.won { border-color:var(--green); background:var(--green-soft); }
+  .ticket .detail { font-size:12px; color:var(--green); margin-top:8px; }
+  .ticket.hidden { display:none; }
+  .empty { color:var(--mute); font-size:14px; padding:8px 2px; display:none; }
+
+  section.block { margin-top:34px; }
+  .list { background:var(--paper); border:1px solid var(--line); border-radius:14px; overflow:hidden; }
+  .list .row { display:grid; grid-template-columns:92px 96px 1fr; gap:10px; padding:10px 14px; border-top:1px solid var(--line); font-size:14px; }
+  .list .row:first-child { border-top:0; }
+  .list .row .d { color:var(--mute); }
+  .list .row .t { font-weight:600; }
+  .list .row .c { color:var(--mute); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .more { display:block; width:100%; padding:11px; border:0; border-top:1px solid var(--line); background:transparent;
+    font:inherit; font-size:14px; color:var(--ink); cursor:pointer; }
+  .more:hover { background:#f7f4ec; }
+
+  details.tool { background:var(--paper); border:1px solid var(--line); border-radius:14px; margin-top:10px; }
+  details.tool summary { list-style:none; cursor:pointer; padding:14px; font-weight:600; display:flex; justify-content:space-between; }
+  details.tool summary::-webkit-details-marker { display:none; }
+  details.tool summary::after { content:"+"; color:var(--mute); font-weight:400; font-size:18px; line-height:1; }
+  details.tool[open] summary::after { content:"−"; }
+  details.tool .body { padding:0 14px 14px; }
+  details.tool p { margin:0 0 8px; font-size:13px; color:var(--mute); }
+  textarea { width:100%; min-height:110px; padding:10px; border:1px solid var(--line); border-radius:10px; background:#fff;
+    font:13px/1.45 ui-monospace, "SF Mono", Menlo, monospace; resize:vertical; }
+  button.save { margin-top:8px; padding:8px 16px; border-radius:99px; border:0; background:var(--ink); color:#fff; font:inherit; font-size:14px; cursor:pointer; }
+  button.link { margin-left:8px; border:0; background:none; color:var(--mute); font:inherit; font-size:13px; cursor:pointer; text-decoration:underline; }
+
+  footer { margin-top:34px; font-size:12px; color:var(--mute); }
+  footer a { color:inherit; }
+  @media (max-width:520px) {
+    header h1 { font-size:25px; }
+    .stat b { font-size:20px; }
+    .list .row { grid-template-columns:78px 86px 1fr; font-size:13px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="eyebrow">Lotteria Italia 2026</div>
+    <h1 id="headline"></h1>
+  </header>
+
+  <div class="stats">
+    <div class="stat"><b class="num" id="sTickets"></b><span>biglietti</span></div>
+    <div class="stat"><b class="num" id="sDaily"></b><span id="sDailyLbl"></span></div>
+    <div class="stat"><b class="num" id="sFinal"></b><span id="sFinalLbl"></span></div>
+  </div>
+
+  <div class="bar">
+    <h2>I nostri biglietti</h2>
+    <input type="search" id="q" placeholder="Cerca numero…" autocomplete="off">
+  </div>
+  <div class="grid" id="tickets"></div>
+  <div class="empty" id="empty">Nessun biglietto corrisponde.</div>
+
+  <section class="block">
+    <div class="bar"><h2>Ultimi premi giornalieri</h2></div>
+    <div class="list" id="daily"></div>
+  </section>
+
+  <section class="block">
+    <div class="bar"><h2>Aggiorna</h2></div>
+    <details class="tool">
+      <summary>Nuove estrazioni giornaliere</summary>
+      <div class="body">
+        <p>Incolla le righe dei nuovi vincitori. Basta che ogni riga contenga serie e numero.</p>
+        <textarea id="dailyExtra" placeholder="06/12/2026  D 123456  ROMA"></textarea>
+        <button class="save" id="saveDaily">Salva</button>
+      </div>
+    </details>
+    <details class="tool">
+      <summary>Estrazione finale del 6 gennaio</summary>
+      <div class="body">
+        <p>Incolla l'elenco dei biglietti vincenti, una riga per premio.</p>
+        <textarea id="finalInput" placeholder="1° premio  A 123456  5.000.000 €"></textarea>
+        <button class="save" id="saveFinal">Salva</button>
+      </div>
+    </details>
+    <details class="tool">
+      <summary>Modifica biglietti</summary>
+      <div class="body">
+        <p>Una riga per biglietto: serie, numero e, se c'è, il codice di 10 cifre.</p>
+        <textarea id="ticketInput"></textarea>
+        <button class="save" id="saveTickets">Salva</button><button class="link" id="resetTickets">Ripristina</button>
+      </div>
+    </details>
+  </section>
+
+  <footer>
+    Premi giornalieri da <a href="https://ldt.lotteria-italia.it/ldtwins/pdf/wins.pdf">elenco ufficiale</a> aggiornato al 06/12/2026.
+    Codici validi solo se registrati entro il 13/12. Conserva i biglietti cartacei.
+  </footer>
+</main>
+
+<script>
+const DEFAULT_TICKETS = `D 136614 3653755612
+F 136614 2073575475
+P 020414 2778060688
+E 172444 8463047465
+B 136407 8311700667 ?
+A 122533 2295173772
+D 160788 2814498409
+B 162796 4677367435
+P 020413 4149199685
+F 514849
+G 081418
+C 655300
+P 052910
+P 052911
+G 049489
+G 049490
+G 049491
+D 050144
+N 058249
+E 050150`;
+
+// Elenco ufficiale premi giornalieri dal 28/09/2026, una puntata al giorno: [biglietto, codice, venduto a]
+const DAILY_RAW = [
+["F030844","1869658023","Villalvernia (AL)"],["C003100","2185074114","Napoli"],["C009620","7325909484","Malonno (BS)"],
+["E037126","1163508185","Roma"],["B039489","6791226546","Pietraperzia (EN)"],["D038270","3671393016","Pieve Fissiraga (LO)"],
+["AB291689","1235518149","Online"],["C224340","4391209918","Napoli"],["B008434","6928322626","Novi Ligure (AL)"],
+["C031778","6329388027","Rimini"],["F251917","6937409287","Acireale (CT)"],["B056500","7275945172","Nola (NA)"],
+["E227908","5167804748","Padova"],["B139019","1440917625","Gonars (UD)"],["D055879","7718451745","Romano di Lombardia (BG)"],
+["F057659","5379782773","Calderara di Reno (BO)"],["B213110","6469359502","Milano"],["B015396","4772694095","L'Aquila"],
+["B285168","6062291855","Voghera (PV)"],["C015117","5827607408","Ormelle (TV)"],["A230522","7849584399","Cornedo all'Isarco (BZ)"],
+["E095965","5374418956","Roma"],["B116472","7867420237","Roma"],["E356059","5196852001","Marano Vicentino (VI)"],
+["F122539","8950972597","Roma"],["B347482","4382191783","Castellammare di Stabia (NA)"],["C240661","7564257928","Ceriale (SV)"],
+["E057848","8700384452","Fiuggi (FR)"],["A236572","1173743468","Fabro (TR)"],["B344846","8343082891","Napoli"],
+["D249087","3578513527","Chieti"],["C237909","6158667808","Novellara (RE)"],["E002950","6309264733","Genova"],
+["C338516","2867097982","Civitella in Val di Chiana (AR)"],["C265774","5715702538","Otranto (LE)"],["F098578","7225319436","Calderara di Reno (BO)"],
+["B492598","3749248267","Catania"],["C329285","2214839785","Milano"],["C414109","9242432448","Bresso (MI)"],
+["B280139","1042472328","Bari"],["A234598","8410329638","Alessandria"],["B447433","2793393695","Terni"],
+["A264852","2549396539","Roma"],["C451184","5162567864","Pomezia (RM)"],["E101427","8164740119","Castel San Giovanni (PC)"],
+["F039146","4503061769","Guidonia Montecelio (RM)"],["E226723","1667610461","Massa Lubrense (NA)"],["D286200","7079918025","Numana (AN)"],
+["E141862","5188251543","Misterbianco (CT)"],["F126804","7740090398","Roma"],["D466460","8918922003","Sannicola (LE)"],
+["C001490","3854560611","Lentate sul Seveso (MB)"],["C073743","1860796206","Paterno (PZ)"],["D048573","6314801808","Mottola (TA)"],
+["C119918","7381442984","Milano"],["D016972","9894729258","Cerro Maggiore (MI)"],["C145021","7627701745","Napoli"],
+["E342538","1837930944","Lentini (SR)"],["E029908","8216704665","Casorate Primo (PV)"],["B029749","7522883403","Civitella d'Agliano (VT)"],
+["G038030","7531904399","Monza"],["B053184","8503211654","Napoli"],["F143803","9330529904","Venezia"],
+["F323889","2321690815","Enna"],["C411425","7963049064","Pietrasanta (LU)"],["B660350","1083511459","Salerno"],
+["F350202","2044974593","Milano"],["D519717","5348490413","Ferrara"],["C124953","7598540639","Torino"]
+];
+const FINAL_DATE = new Date(2027, 0, 6);
+const dd = d => d.toLocaleDateString("it-IT", { day:"2-digit", month:"2-digit" });
+const DAILY = DAILY_RAW.map(([t, c, city], i) => ({ t, c, city, date: dd(new Date(2026, 8, 28 + i)) }));
+
+const mem = {};
+const store = {
+  get: (k, d) => { if (k in mem) return mem[k]; try { return localStorage.getItem(k) ?? d; } catch { return d; } },
+  set: (k, v) => { mem[k] = v; try { localStorage.setItem(k, v); } catch {} }
+};
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
+const TICKET_RE = /\b([A-Z]{1,2})\s?(\d{6})\b/g;
+
+function parseTickets(text) {
+  return text.split("\n").map(l => l.trim().toUpperCase()).map(l => {
+    const m = l.match(/^([A-Z]{1,2})\s*(\d{6})\s*(\d{10})?\s*(\?)?/);
+    return m && { t: m[1] + m[2], serie: m[1], num: m[2], code: m[3] || "", unsure: !!m[4] };
+  }).filter(Boolean);
+}
+function ticketLines(text) {
+  const out = [];
+  for (const line of text.split("\n"))
+    for (const m of line.toUpperCase().matchAll(TICKET_RE)) out.push({ t: m[1] + m[2], line: line.trim().replace(/\s+/g, " ") });
+  return out;
+}
+
+let showAll = false;
+function render() {
+  const tickets = parseTickets(store.get("li26_tickets", DEFAULT_TICKETS));
+  const extra = ticketLines(store.get("li26_daily_extra", ""));
+  const finalText = store.get("li26_final", "").trim();
+  const finals = ticketLines(finalText);
+
+  const dailyHit = new Map(DAILY.map(d => [d.t, `${d.date} · ${d.city}`]));
+  const codeHit = new Map(DAILY.map(d => [d.c, `${d.date} · codice estratto`]));
+  extra.forEach(e => dailyHit.has(e.t) || dailyHit.set(e.t, e.line));
+  const finalHit = new Map(finals.map(f => [f.t, f.line]));
+
+  let wins = 0;
+  $("tickets").innerHTML = tickets.map(tk => {
+    const daily = dailyHit.get(tk.t) || (tk.code && codeHit.get(tk.code));
+    const fin = finalHit.get(tk.t);
+    if (daily) wins++; if (fin) wins++;
+    const code = tk.code
+      ? `${tk.code.slice(0,5)} ${tk.code.slice(5)}${tk.unsure ? ' <span class="warn">· da ricontrollare</span>' : ""}`
+      : "registrato in app";
+    const dTag = daily ? `<span class="tag ok">Giornaliero vinto</span>` : `<span class="tag">Giornaliero no</span>`;
+    const fTag = fin ? `<span class="tag ok">Finale vinto</span>`
+               : finalText ? `<span class="tag">Finale no</span>` : `<span class="tag wait">Finale 6/1</span>`;
+    const detail = [daily, fin].filter(Boolean).map(x => `<div class="detail">${esc(x)}</div>`).join("");
+    return `<div class="ticket${daily || fin ? " won" : ""}" data-s="${tk.t} ${tk.code}">
+      <div class="id"><span class="serie">${tk.serie}</span><span class="n num">${tk.num}</span></div>
+      <div class="code num">${code}</div>
+      <div class="status">${dTag}${fTag}</div>${detail}</div>`;
+  }).join("");
+
+  const days = Math.max(0, Math.ceil((FINAL_DATE - new Date()) / 864e5));
+  const h = $("headline");
+  h.className = wins ? "win" : "";
+  h.textContent = wins ? `Abbiamo vinto! ${wins === 1 ? "Un premio" : wins + " premi"} 🎉` : finalText ? "Niente vincite, stavolta." : "Ancora nessuna vincita.";
+  $("sTickets").textContent = tickets.length;
+  $("sDaily").textContent = DAILY.length + extra.length;
+  $("sDailyLbl").textContent = `estrazioni controllate`;
+  $("sFinal").textContent = finalText ? "✓" : days === 0 ? "oggi" : days;
+  $("sFinalLbl").textContent = finalText ? "finale controllata" : days === 0 ? "estrazione finale" : `giorni alla finale`;
+
+  const extraRows = extra.map(e => {
+    const m = e.line.match(/(\d{2})\/(\d{2})(\/\d{2,4})?/);
+    const rest = e.line.replace(m ? m[0] : "", "").replace(/\b[A-Z]{1,2}\s?\d{6}\b/i, "").replace(/\s+/g, " ").trim();
+    return { date: m ? `${m[1]}/${m[2]}` : "nuova", t: e.t, city: rest };
+  });
+  const all = [...extraRows.reverse(), ...DAILY.slice().reverse()];
+  const shown = showAll ? all : all.slice(0, 7);
+  $("daily").innerHTML = shown.map(d =>
+    `<div class="row num"><span class="d">${esc(d.date)}</span><span class="t">${d.t.replace(/^([A-Z]+)/, "$1 ")}</span><span class="c">${esc(d.city)}</span></div>`
+  ).join("") + `<button class="more" id="more">${showAll ? "Mostra meno" : `Mostra tutte (${all.length})`}</button>`;
+  $("more").onclick = () => { showAll = !showAll; render(); };
+  filter();
+}
+
+function filter() {
+  const q = $("q").value.replace(/\s/g, "").toUpperCase();
+  let n = 0;
+  document.querySelectorAll(".ticket").forEach(el => {
+    const hide = q && !el.dataset.s.includes(q);
+    el.classList.toggle("hidden", hide); if (!hide) n++;
+  });
+  $("empty").style.display = n ? "none" : "block";
+}
+
+$("q").oninput = filter;
+$("ticketInput").value = store.get("li26_tickets", DEFAULT_TICKETS);
+$("dailyExtra").value = store.get("li26_daily_extra", "");
+$("finalInput").value = store.get("li26_final", "");
+$("saveTickets").onclick = () => { store.set("li26_tickets", $("ticketInput").value); render(); };
+$("resetTickets").onclick = () => { $("ticketInput").value = DEFAULT_TICKETS; store.set("li26_tickets", DEFAULT_TICKETS); render(); };
+$("saveDaily").onclick = () => { store.set("li26_daily_extra", $("dailyExtra").value); render(); };
+$("saveFinal").onclick = () => { store.set("li26_final", $("finalInput").value); render(); };
+render();
+</script>
+</body>
+</html>
