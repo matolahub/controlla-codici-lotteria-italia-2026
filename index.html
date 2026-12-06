@@ -48,6 +48,8 @@
   .empty { color:var(--mute); font-size:14px; padding:8px 2px; display:none; }
 
   section.block { margin-top:34px; }
+  .src { font-size:12px; color:var(--mute); text-align:right; }
+  .src.err { color:var(--amber); }
   .list { background:var(--paper); border:1px solid var(--line); border-radius:14px; overflow:hidden; }
   .list .row { display:grid; grid-template-columns:92px 96px 1fr; gap:10px; padding:10px 14px; border-top:1px solid var(--line); font-size:14px; }
   .list .row:first-child { border-top:0; }
@@ -100,20 +102,12 @@
   <div class="empty" id="empty">Nessun biglietto corrisponde.</div>
 
   <section class="block">
-    <div class="bar"><h2>Ultimi premi giornalieri</h2></div>
+    <div class="bar"><h2>Ultimi premi giornalieri</h2><span class="src" id="src">Aggiornamento…</span></div>
     <div class="list" id="daily"></div>
   </section>
 
   <section class="block">
     <div class="bar"><h2>Aggiorna</h2></div>
-    <details class="tool">
-      <summary>Nuove estrazioni giornaliere</summary>
-      <div class="body">
-        <p>Incolla le righe dei nuovi vincitori. Basta che ogni riga contenga serie e numero.</p>
-        <textarea id="dailyExtra" placeholder="06/12/2026  D 123456  ROMA"></textarea>
-        <button class="save" id="saveDaily">Salva</button>
-      </div>
-    </details>
     <details class="tool">
       <summary>Estrazione finale del 6 gennaio</summary>
       <div class="body">
@@ -133,7 +127,7 @@
   </section>
 
   <footer>
-    Premi giornalieri da <a href="https://ldt.lotteria-italia.it/ldtwins/pdf/wins.pdf">elenco ufficiale</a> aggiornato al 06/12/2026.
+    Premi giornalieri letti a ogni apertura dall'<a href="https://ldt.lotteria-italia.it/ldtwins/pdf/wins.pdf">elenco ufficiale</a>.
     Codici validi solo se registrati entro il 13/12. Conserva i biglietti cartacei.
   </footer>
 </main>
@@ -188,7 +182,55 @@ const DAILY_RAW = [
 ];
 const FINAL_DATE = new Date(2027, 0, 6);
 const dd = d => d.toLocaleDateString("it-IT", { day:"2-digit", month:"2-digit" });
-const DAILY = DAILY_RAW.map(([t, c, city], i) => ({ t, c, city, date: dd(new Date(2026, 8, 28 + i)) }));
+// Dati di riserva (elenco ufficiale al 05/12/2026), sostituiti da quelli letti dal PDF ufficiale all'apertura
+let DAILY = DAILY_RAW.map(([t, c, city], i) => ({ t, c, city, amount: "10.000", date: dd(new Date(2026, 8, 28 + i)) }));
+const CITY = new Map(DAILY.map(d => [d.t, d.city]));
+const titleCase = s => s.toLowerCase().replace(/(^|[\s'(-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase()).replace(/\((\w+)\)/, (m, p) => `(${p.toUpperCase()})`);
+
+const PDF_URL = "https://ldt.lotteria-italia.it/ldtwins/pdf/wins.pdf";
+const PDFJS = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/";
+
+async function loadLive() {
+  const src = $("src");
+  try {
+    const res = await fetch(PDF_URL, { cache: "no-store" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const data = new Uint8Array(await res.arrayBuffer());
+    const pdfjs = await import(PDFJS + "pdf.min.mjs");
+    await import(PDFJS + "pdf.worker.min.mjs"); // worker nel thread principale: niente problemi cross-origin
+    const pdf = await pdfjs.getDocument({ data }).promise;
+    const rows = [];
+    for (let p = 1; p <= pdf.numPages; p++) {
+      const { items } = await (await pdf.getPage(p)).getTextContent();
+      const lines = [];
+      for (const it of items) {
+        const s = it.str.trim(); if (!s) continue;
+        const y = it.transform[5];
+        let line = lines.find(l => Math.abs(l.y - y) <= 2);
+        if (!line) lines.push(line = { y, cells: [] });
+        line.cells.push({ x: it.transform[4], s });
+      }
+      for (const l of lines.sort((a, b) => b.y - a.y)) {
+        const cells = l.cells.sort((a, b) => a.x - b.x).map(c => c.s);
+        const txt = cells.join(" | ");
+        const t = txt.match(/\b([A-Z]{1,2}\d{6})\b/), c = txt.match(/\b(\d{10})\b/),
+              d = txt.match(/\b(\d{2})\/(\d{2})\/\d{4}\b/), a = txt.match(/\b(\d{1,3}(?:\.\d{3})+),\d{2}\b/);
+        if (!t || !c || !d) continue;
+        const city = cells.filter(x => !/^\d+$/.test(x) && ![t[1], c[1], d[0], a && a[0]].some(v => v && x.includes(v))).join(" ");
+        rows.push({ t: t[1], c: c[1], date: `${d[1]}/${d[2]}`, amount: a ? a[1] : "", city: CITY.get(t[1]) || (city ? titleCase(city) : "—") });
+      }
+    }
+    if (rows.length < DAILY.length) throw new Error("elenco incompleto (" + rows.length + " righe)");
+    DAILY = rows;
+    const mod = res.headers.get("Last-Modified");
+    src.textContent = "Elenco ufficiale" + (mod ? " del " + new Date(mod).toLocaleDateString("it-IT", { day:"numeric", month:"long" }) : "");
+  } catch (e) {
+    console.warn("Elenco ufficiale non raggiungibile:", e);
+    src.textContent = "Offline: dati fino al " + DAILY[DAILY.length - 1].date;
+    src.classList.add("err");
+  }
+  render();
+}
 
 const mem = {};
 const store = {
@@ -215,13 +257,12 @@ function ticketLines(text) {
 let showAll = false;
 function render() {
   const tickets = parseTickets(store.get("li26_tickets", DEFAULT_TICKETS));
-  const extra = ticketLines(store.get("li26_daily_extra", ""));
   const finalText = store.get("li26_final", "").trim();
   const finals = ticketLines(finalText);
 
-  const dailyHit = new Map(DAILY.map(d => [d.t, `${d.date} · ${d.city}`]));
-  const codeHit = new Map(DAILY.map(d => [d.c, `${d.date} · codice estratto`]));
-  extra.forEach(e => dailyHit.has(e.t) || dailyHit.set(e.t, e.line));
+  const prize = d => `${d.date} · ${d.amount ? d.amount + " €" : "premio giornaliero"}`;
+  const dailyHit = new Map(DAILY.map(d => [d.t, prize(d)]));
+  const codeHit = new Map(DAILY.map(d => [d.c, `${prize(d)} · codice estratto`]));
   const finalHit = new Map(finals.map(f => [f.t, f.line]));
 
   let wins = 0;
@@ -247,17 +288,12 @@ function render() {
   h.className = wins ? "win" : "";
   h.textContent = wins ? `Abbiamo vinto! ${wins === 1 ? "Un premio" : wins + " premi"} 🎉` : finalText ? "Niente vincite, stavolta." : "Ancora nessuna vincita.";
   $("sTickets").textContent = tickets.length;
-  $("sDaily").textContent = DAILY.length + extra.length;
+  $("sDaily").textContent = DAILY.length;
   $("sDailyLbl").textContent = `estrazioni controllate`;
   $("sFinal").textContent = finalText ? "✓" : days === 0 ? "oggi" : days;
   $("sFinalLbl").textContent = finalText ? "finale controllata" : days === 0 ? "estrazione finale" : `giorni alla finale`;
 
-  const extraRows = extra.map(e => {
-    const m = e.line.match(/(\d{2})\/(\d{2})(\/\d{2,4})?/);
-    const rest = e.line.replace(m ? m[0] : "", "").replace(/\b[A-Z]{1,2}\s?\d{6}\b/i, "").replace(/\s+/g, " ").trim();
-    return { date: m ? `${m[1]}/${m[2]}` : "nuova", t: e.t, city: rest };
-  });
-  const all = [...extraRows.reverse(), ...DAILY.slice().reverse()];
+  const all = DAILY.slice().reverse();
   const shown = showAll ? all : all.slice(0, 7);
   $("daily").innerHTML = shown.map(d =>
     `<div class="row num"><span class="d">${esc(d.date)}</span><span class="t">${d.t.replace(/^([A-Z]+)/, "$1 ")}</span><span class="c">${esc(d.city)}</span></div>`
@@ -278,13 +314,12 @@ function filter() {
 
 $("q").oninput = filter;
 $("ticketInput").value = store.get("li26_tickets", DEFAULT_TICKETS);
-$("dailyExtra").value = store.get("li26_daily_extra", "");
 $("finalInput").value = store.get("li26_final", "");
 $("saveTickets").onclick = () => { store.set("li26_tickets", $("ticketInput").value); render(); };
 $("resetTickets").onclick = () => { $("ticketInput").value = DEFAULT_TICKETS; store.set("li26_tickets", DEFAULT_TICKETS); render(); };
-$("saveDaily").onclick = () => { store.set("li26_daily_extra", $("dailyExtra").value); render(); };
 $("saveFinal").onclick = () => { store.set("li26_final", $("finalInput").value); render(); };
 render();
+loadLive();
 </script>
 </body>
 </html>
