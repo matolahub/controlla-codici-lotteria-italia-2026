@@ -238,9 +238,6 @@ async function loadLive() {
 // Biglietti ed estrazione finale condivisi tra tutti (Netlify Function /api/dati)
 const API = "/api/dati";
 const state = { tickets: DEFAULT_TICKETS, final: "" };
-const pinKey = "li26_pin";
-const getPin = () => { try { return localStorage.getItem(pinKey); } catch { return null; } };
-const setPin = v => { try { v ? localStorage.setItem(pinKey, v) : localStorage.removeItem(pinKey); } catch {} };
 const ago = iso => new Date(iso).toLocaleString("it-IT", { day:"numeric", month:"short", hour:"2-digit", minute:"2-digit" });
 
 async function loadShared() {
@@ -265,15 +262,11 @@ async function loadShared() {
 
 async function saveShared(key, value, msgId, btnId) {
   const msg = $(msgId), btn = $(btnId);
-  let pin = getPin() || prompt("PIN per salvare le modifiche per tutti:");
-  if (!pin) return;
   btn.disabled = true; msg.className = "msg"; msg.textContent = "Salvataggio…";
   try {
-    const res = await fetch(API, { method: "PUT", headers: { "content-type": "application/json", "x-pin": pin }, body: JSON.stringify({ [key]: value }) });
+    const res = await fetch(API, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ [key]: value }) });
     const data = await res.json().catch(() => ({}));
-    if (res.status === 401) setPin(null);
     if (!res.ok) throw new Error(data.error || "Errore " + res.status);
-    setPin(pin);
     state[key] = value;
     msg.className = "msg ok"; msg.textContent = "Salvato per tutti";
     $("shared").textContent = "Condiviso · modificato il " + ago(data.updated);

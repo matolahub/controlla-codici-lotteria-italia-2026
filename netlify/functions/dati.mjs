@@ -1,6 +1,6 @@
 // Archivio condiviso per biglietti ed estrazione finale (Netlify Blobs).
 // GET  /api/dati  -> { tickets, final, updated }
-// PUT  /api/dati  -> salva; richiede l'header x-pin uguale alla variabile d'ambiente EDIT_PIN
+// PUT  /api/dati  -> salva
 import { getStore } from "@netlify/blobs";
 
 const KEY = "dati";
@@ -15,10 +15,6 @@ export default async (req) => {
   }
 
   if (req.method === "PUT") {
-    const pin = process.env.EDIT_PIN;
-    if (!pin) return json({ error: "PIN non configurato su Netlify (variabile EDIT_PIN)" }, 503);
-    if (req.headers.get("x-pin") !== pin) return json({ error: "PIN errato" }, 401);
-
     let body;
     try { body = await req.json(); } catch { return json({ error: "Dati non validi" }, 400); }
 
