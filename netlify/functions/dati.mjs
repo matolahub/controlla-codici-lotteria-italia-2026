@@ -8,7 +8,8 @@ const json = (data, status = 200) =>
   Response.json(data, { status, headers: { "cache-control": "no-store" } });
 
 export default async (req) => {
-  const store = getStore("lotteria-italia-2026");
+  // "strong": ogni lettura vede subito l'ultimo salvataggio (di default Netlify Blobs può restituire dati vecchi fino a ~60s)
+  const store = getStore({ name: "lotteria-italia-2026", consistency: "strong" });
 
   if (req.method === "GET") {
     return json((await store.get(KEY, { type: "json" })) ?? {});
