@@ -70,6 +70,9 @@
   textarea { width:100%; min-height:110px; padding:10px; border:1px solid var(--line); border-radius:10px; background:#fff;
     font:13px/1.45 ui-monospace, "SF Mono", Menlo, monospace; resize:vertical; }
   button.save { margin-top:8px; padding:8px 16px; border-radius:99px; border:0; background:var(--ink); color:#fff; font:inherit; font-size:14px; cursor:pointer; }
+  .msg { margin-left:10px; font-size:13px; color:var(--mute); }
+  .msg.ok { color:var(--green); } .msg.err { color:var(--amber); }
+  button.save:disabled { opacity:.5; cursor:default; }
   button.link { margin-left:8px; border:0; background:none; color:var(--mute); font:inherit; font-size:13px; cursor:pointer; text-decoration:underline; }
 
   footer { margin-top:34px; font-size:12px; color:var(--mute); }
@@ -107,13 +110,13 @@
   </section>
 
   <section class="block">
-    <div class="bar"><h2>Aggiorna</h2></div>
+    <div class="bar"><h2>Aggiorna</h2><span class="src" id="shared">Caricamento…</span></div>
     <details class="tool">
       <summary>Estrazione finale del 6 gennaio</summary>
       <div class="body">
         <p>Incolla l'elenco dei biglietti vincenti, una riga per premio.</p>
         <textarea id="finalInput" placeholder="1° premio  A 123456  5.000.000 €"></textarea>
-        <button class="save" id="saveFinal">Salva</button>
+        <button class="save" id="saveFinal">Salva per tutti</button><span class="msg" id="msgFinal"></span>
       </div>
     </details>
     <details class="tool">
@@ -121,7 +124,7 @@
       <div class="body">
         <p>Una riga per biglietto: serie, numero e, se c'è, il codice di 10 cifre.</p>
         <textarea id="ticketInput"></textarea>
-        <button class="save" id="saveTickets">Salva</button><button class="link" id="resetTickets">Ripristina</button>
+        <button class="save" id="saveTickets">Salva per tutti</button><span class="msg" id="msgTickets"></span>
       </div>
     </details>
   </section>
@@ -232,11 +235,53 @@ async function loadLive() {
   render();
 }
 
-const mem = {};
-const store = {
-  get: (k, d) => { if (k in mem) return mem[k]; try { return localStorage.getItem(k) ?? d; } catch { return d; } },
-  set: (k, v) => { mem[k] = v; try { localStorage.setItem(k, v); } catch {} }
-};
+// Biglietti ed estrazione finale condivisi tra tutti (Netlify Function /api/dati)
+const API = "/api/dati";
+const state = { tickets: DEFAULT_TICKETS, final: "" };
+const pinKey = "li26_pin";
+const getPin = () => { try { return localStorage.getItem(pinKey); } catch { return null; } };
+const setPin = v => { try { v ? localStorage.setItem(pinKey, v) : localStorage.removeItem(pinKey); } catch {} };
+const ago = iso => new Date(iso).toLocaleString("it-IT", { day:"numeric", month:"short", hour:"2-digit", minute:"2-digit" });
+
+async function loadShared() {
+  const el = $("shared");
+  try {
+    const res = await fetch(API, { cache: "no-store" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const data = await res.json();
+    if (typeof data.tickets === "string" && data.tickets.trim()) state.tickets = data.tickets;
+    if (typeof data.final === "string") state.final = data.final;
+    el.textContent = data.updated ? "Condiviso · modificato il " + ago(data.updated) : "Condiviso";
+    el.classList.remove("err");
+  } catch (e) {
+    console.warn("Archivio condiviso non raggiungibile:", e);
+    el.textContent = "Archivio condiviso non raggiungibile";
+    el.classList.add("err");
+  }
+  $("ticketInput").value = state.tickets;
+  $("finalInput").value = state.final;
+  render();
+}
+
+async function saveShared(key, value, msgId, btnId) {
+  const msg = $(msgId), btn = $(btnId);
+  let pin = getPin() || prompt("PIN per salvare le modifiche per tutti:");
+  if (!pin) return;
+  btn.disabled = true; msg.className = "msg"; msg.textContent = "Salvataggio…";
+  try {
+    const res = await fetch(API, { method: "PUT", headers: { "content-type": "application/json", "x-pin": pin }, body: JSON.stringify({ [key]: value }) });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401) setPin(null);
+    if (!res.ok) throw new Error(data.error || "Errore " + res.status);
+    setPin(pin);
+    state[key] = value;
+    msg.className = "msg ok"; msg.textContent = "Salvato per tutti";
+    $("shared").textContent = "Condiviso · modificato il " + ago(data.updated);
+    render();
+  } catch (e) {
+    msg.className = "msg err"; msg.textContent = /fetch|network/i.test(e.message) ? "Server non raggiungibile" : e.message;
+  } finally { btn.disabled = false; }
+}
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
 const TICKET_RE = /\b([A-Z]{1,2})\s?(\d{6})\b/g;
@@ -256,8 +301,8 @@ function ticketLines(text) {
 
 let showAll = false;
 function render() {
-  const tickets = parseTickets(store.get("li26_tickets", DEFAULT_TICKETS));
-  const finalText = store.get("li26_final", "").trim();
+  const tickets = parseTickets(state.tickets);
+  const finalText = state.final.trim();
   const finals = ticketLines(finalText);
 
   const prize = d => `${d.date} · ${d.amount ? d.amount + " €" : "premio giornaliero"}`;
@@ -313,12 +358,11 @@ function filter() {
 }
 
 $("q").oninput = filter;
-$("ticketInput").value = store.get("li26_tickets", DEFAULT_TICKETS);
-$("finalInput").value = store.get("li26_final", "");
-$("saveTickets").onclick = () => { store.set("li26_tickets", $("ticketInput").value); render(); };
-$("resetTickets").onclick = () => { $("ticketInput").value = DEFAULT_TICKETS; store.set("li26_tickets", DEFAULT_TICKETS); render(); };
-$("saveFinal").onclick = () => { store.set("li26_final", $("finalInput").value); render(); };
+$("ticketInput").value = state.tickets;
+$("saveTickets").onclick = () => saveShared("tickets", $("ticketInput").value, "msgTickets", "saveTickets");
+$("saveFinal").onclick = () => saveShared("final", $("finalInput").value, "msgFinal", "saveFinal");
 render();
+loadShared();
 loadLive();
 </script>
 </body>
